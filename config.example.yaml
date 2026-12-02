@@ -33,7 +33,8 @@ protect:
   # Lookups for these domains (and their subdomains) never leave the Mac while the VPN is down.
   dns_shield: true
   dns_port: 5399
-  domains: [anthropic.com, claude.ai, claude.com, cursor.sh, cursor.com]
+  # Cursor is Grok Build since 2026-11-30: the app still talks to cursor.sh, its terminal agent to grok.com and x.ai.
+  domains: [anthropic.com, claude.ai, claude.com, cursor.sh, cursor.com, grok.com, x.ai]
   # Server addresses of these hosts are refused outside the tunnel (resolved while the VPN is up).
   pf_block: true
   hosts:
@@ -44,20 +45,33 @@ protect:
     - cursor.com
     - api2.cursor.sh
     - api3.cursor.sh
-    - repo.cursor.sh
+    - agent.api5.cursor.sh
+    - repo42.cursor.sh
+    - grok.com
+    - cli-chat-proxy.grok.com
+    - code.grok.com
+    - api.x.ai
+    - auth.x.ai
   # Also learn server addresses from the sockets of these apps. Catches rotating cloud addresses, but also GitHub,
   # CDNs and whatever else they talk to, which then become unreachable for every app while the VPN is down.
   observe_connections: false
   # Regexes against the full command line. A match and all of its children (MCP servers, terminals, extension hosts)
   # are protected. Add your own under extra_process_patterns.
+  # Grok Build (Cursor) in the terminal is `grok`, also installed as `agent`: `agent` matches only as typed in a shell
+  # or from ~/.local/bin and /usr/local/bin, because other products ship a binary of that name too.
   process_patterns:
     - '/Claude\.app/Contents/'
     - '/Cursor\.app/Contents/'
+    - '/Grok Build\.app/Contents/'
     - '/\.cursor/(extensions|bin|cursor-server)/'
     - '@anthropic-ai/claude-code'
     - '/\.local/share/claude/'
     - '(^|/)claude( |$)'
     - '(^|/)cursor-agent( |$)'
+    - '/\.local/share/cursor-agent/'
+    - '/\.grok/(bin|downloads)/'
+    - '(^|/)grok( |$)'
+    - '(^|/(\.local|usr/local)/bin/)agent( |$)'
     - '/Rider\.app/Contents/'
   extra_process_patterns: []
   # Wake and relaunch scan period.
@@ -128,11 +142,16 @@ always_on:
   process_patterns:
     - '/Claude\.app/Contents/'
     - '/Cursor\.app/Contents/'
+    - '/Grok Build\.app/Contents/'
     - '/\.cursor/(extensions|bin|cursor-server)/'
     - '@anthropic-ai/claude-code'
     - '/\.local/share/claude/'
     - '(^|/)claude( |$)'
     - '(^|/)cursor-agent( |$)'
+    - '/\.local/share/cursor-agent/'
+    - '/\.grok/(bin|downloads)/'
+    - '(^|/)grok( |$)'
+    - '(^|/(\.local|usr/local)/bin/)agent( |$)'
 
 # macOS notification when the protection blocks / resumes the apps
 notify: true
