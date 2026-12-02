@@ -138,7 +138,9 @@ impl Default for ProtectConfig {
         Self {
             freeze: false,
             action: Action::Stop,
-            domains: owned(&["anthropic.com", "claude.ai", "claude.com", "cursor.sh", "cursor.com"]),
+            // Cursor is Grok Build since 2026-11-30: the app still talks to cursor.sh, its terminal agent (`grok`,
+            // also installed as `agent`) to grok.com and x.ai.
+            domains: owned(&["anthropic.com", "claude.ai", "claude.com", "cursor.sh", "cursor.com", "grok.com", "x.ai"]),
             hosts: owned(&[
                 "api.anthropic.com",
                 "claude.ai",
@@ -147,16 +149,31 @@ impl Default for ProtectConfig {
                 "cursor.com",
                 "api2.cursor.sh",
                 "api3.cursor.sh",
-                "repo.cursor.sh",
+                "agent.api5.cursor.sh",
+                "repo42.cursor.sh",
+                "grok.com",
+                "cli-chat-proxy.grok.com",
+                "code.grok.com",
+                "api.x.ai",
+                "auth.x.ai",
             ]),
             process_patterns: owned(&[
                 r"/Claude\.app/Contents/",
                 r"/Cursor\.app/Contents/",
+                r"/Grok Build\.app/Contents/",
                 r"/\.cursor/(extensions|bin|cursor-server)/",
                 r"@anthropic-ai/claude-code",
                 r"/\.local/share/claude/",
                 r"(^|/)claude( |$)",
                 r"(^|/)cursor-agent( |$)",
+                // The Cursor CLI runs as `~/.local/bin/agent ... ~/.local/share/cursor-agent/versions/<v>/index.js`.
+                r"/\.local/share/cursor-agent/",
+                // Grok Build: `~/.grok/bin/{grok,agent}` are links to `~/.grok/downloads/grok-<platform>`.
+                r"/\.grok/(bin|downloads)/",
+                r"(^|/)grok( |$)",
+                // `agent` only as typed in a shell or from the installers' link directories: other products ship
+                // an `agent` binary too (`/opt/datadog-agent/bin/agent/agent`).
+                r"(^|/(\.local|usr/local)/bin/)agent( |$)",
                 r"/Rider\.app/Contents/",
             ]),
             extra_process_patterns: Vec::new(),
@@ -727,7 +744,13 @@ mod tests {
         assert!(!cfg.protect.observe_connections, "observed addresses cause collateral blocking, opt-in only");
         assert!(cfg.protect.domains.contains(&"anthropic.com".to_string()));
         assert!(cfg.protect.domains.contains(&"cursor.sh".to_string()));
+        assert!(cfg.protect.domains.contains(&"grok.com".to_string()), "Cursor is Grok Build now");
+        assert!(cfg.protect.hosts.contains(&"cli-chat-proxy.grok.com".to_string()));
         assert!(cfg.protect.patterns().iter().any(|p| p.contains("Rider")), "Rider is protected by default");
+        let template = parse(TEMPLATE).unwrap().protect;
+        assert_eq!(template.domains, cfg.protect.domains, "the template spells the defaults out");
+        assert_eq!(template.hosts, cfg.protect.hosts, "the template spells the defaults out");
+        assert_eq!(template.process_patterns, cfg.protect.process_patterns, "the template spells the defaults out");
         assert!(cfg.vpn.check_globalprotect);
         assert!(cfg.allow_keys().contains(&GP_GATEWAY.to_string()));
     }

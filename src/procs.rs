@@ -170,6 +170,39 @@ mod tests {
   700     1 /Applications/JetBrains Toolbox.app/Contents/MacOS/jetbrains-toolbox
 ";
 
+    /// Cursor is Grok Build since 2026-11-30: the Cursor CLI runs as `agent`, the Grok Build one as `grok` or `agent`.
+    const GROK_PS: &str = "\
+  800     1 /Users/me/.local/bin/agent --use-system-ca /Users/me/.local/share/cursor-agent/versions/2026.05.01-eea359f/index.js
+  801   800 node mcp.js
+  810     1 grok
+  811   810 /bin/zsh -c cargo test
+  820     1 agent -p fix the build
+  830     1 /Users/me/.grok/downloads/grok-macos-aarch64 agent stdio
+  831     1 /Users/me/.grok/bin/agent
+  832     1 /usr/local/bin/agent --version
+  840     1 /Applications/Grok Build.app/Contents/MacOS/Grok Build
+  841   840 /Applications/Grok Build.app/Contents/Frameworks/Grok Build Helper.app/Contents/MacOS/Grok Build Helper --type=renderer
+  900     1 /opt/datadog-agent/bin/agent/agent run -p /opt/datadog-agent/run/agent.pid
+  901     1 /usr/bin/ssh-agent -l
+  902     1 /usr/bin/vim /tmp/grok-notes.txt
+  903     1 /opt/homebrew/bin/buildkite-agent start
+  904     1 /bin/zsh -c ./deploy.sh --role agent
+";
+
+    #[test]
+    fn selects_grok_build_under_every_name_it_runs_as() {
+        let procs = parse_ps(GROK_PS);
+        assert_eq!(procs.len(), 15);
+        let picked = select(&procs, &defaults(), &[]);
+        assert_eq!(picked, vec![800, 801, 810, 811, 820, 830, 831, 832, 840, 841]);
+        for other in 900..=904 {
+            assert!(!picked.contains(&other), "{other} is another product's agent, or only mentions the name");
+        }
+        // The Cursor CLI, started as `agent`, never has `cursor-agent` as its own name.
+        let old = Matcher::new(&[r"(^|/)cursor-agent( |$)".to_string()]).unwrap();
+        assert!(select(&procs, &old, &[]).is_empty());
+    }
+
     #[test]
     fn parses_ps_output() {
         let procs = parse_ps(PS);

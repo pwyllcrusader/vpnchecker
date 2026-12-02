@@ -12,7 +12,7 @@ A VPN kill switch for macOS, built for GlobalProtect (works with any VPN that cr
 Claude / Cursor / Rider protection is **always on**, in both modes. It has three layers, so no single one has to be perfect:
 
 1. **Freeze** – every Claude / Cursor / Rider process and all its children (MCP servers, terminals, extension hosts) is frozen with `SIGSTOP` (or killed) the moment the VPN drops, and resumed when the VPN is verified again. A frozen app cannot send anything. Always on in `scoped` mode. In `full` mode pf already blocks everything outside the tunnel, so the freeze is off unless you set `protect.freeze: true`.
-2. **DNS shield** – lookups for `anthropic.com`, `claude.ai`, `claude.com`, `cursor.sh`, `cursor.com` are answered by a local responder through per-domain resolver files in `/etc/resolver`. The query never leaves the Mac, so the ISP / router never sees which AI service you were about to use.
+2. **DNS shield** – lookups for `anthropic.com`, `claude.ai`, `claude.com`, `cursor.sh`, `cursor.com`, `grok.com`, `x.ai` are answered by a local responder through per-domain resolver files in `/etc/resolver`. The query never leaves the Mac, so the ISP / router never sees which AI service you were about to use.
 3. **Kernel block** – a [pf](https://man.openbsd.org/pf.conf) rule refuses the known Claude / Cursor server addresses on every interface except the tunnel. Unlike the freeze it has no reaction window: it also covers the first packets after wake-up, before the daemon has run.
 
 Layers 2 and 3 know only the Claude / Cursor servers. Rider (JetBrains) is protected by the freeze alone in `scoped` mode (and by the full block in `full` mode): it is an IDE that talks to your own repositories and services, so none of its hosts are shielded or blocked by default. Add them to `protect.domains` / `protect.hosts` if you want that.
@@ -173,7 +173,9 @@ always_on:
   linger: 10m                   # stay awake this long after the last busy sample
 ```
 
-Everything under `protect` has a default covering Claude.app, Claude Code (`claude`), Cursor.app, `cursor-agent`, Rider.app (including `Rider.Backend` and `fsnotifier`), their extensions and every child process; run `vpnchecker procs` to see what matches on your machine.
+Everything under `protect` has a default covering Claude.app, Claude Code (`claude`), Cursor.app, the Cursor CLI (`agent`, `cursor-agent`), Rider.app (including `Rider.Backend` and `fsnotifier`), their extensions and every child process; run `vpnchecker procs` to see what matches on your machine.
+
+**Cursor is Grok Build** since 2026-11-30, and the defaults cover both names: `Grok Build.app` next to `Cursor.app`, the terminal agent `grok` (also installed as `agent`, from `~/.grok/`), and its servers on `grok.com` and `x.ai` next to `cursor.sh`. A bare `agent` matches only as typed in a shell or from `~/.local/bin` and `/usr/local/bin`, because other products ship a binary of that name. A config written by an earlier version spells `protect.domains`, `protect.hosts`, `protect.process_patterns` and `always_on.process_patterns` out and keeps its own lists: copy the new entries from [config.example.yaml](config.example.yaml), or delete those keys to follow the defaults, then `vpnchecker reload`.
 
 **`vpn.subnets`:** the address pool the VPN assigns. Look at the `utunN` address with the VPN connected (`ifconfig`); GlobalProtect hands out a different address each time, so use the whole pool (e.g. `10.4.0.0/16`), not one address.
 
@@ -225,7 +227,7 @@ The freeze already stops Claude Code; a hook gives a clear message instead of a 
 
 - **Process-level protection is not a firewall.** Between a VPN drop and the freeze there are tens of milliseconds (routing event, process scan, signal); the kernel block closes that gap only for the known server addresses. A new, never-seen Claude / Cursor address, or a process the patterns do not match, is covered only by the freeze (or not at all, for unmatched processes).
 - **The kernel block is destination-based, not per-process.** While the VPN is down, every app on the Mac is refused the Claude / Cursor server addresses; shared CDN addresses (e.g. Cloudflare for `api3.cursor.sh`) may make a few unrelated sites unreachable. `observe_connections` widens this (GitHub etc.), which is why it is off by default.
-- **The DNS shield blocks the protected domains for every app** (a browser cannot open `claude.ai` while the VPN is down). Cached answers may still be served, but no query leaves the Mac, and the frozen apps make no connections. It works for programs that use the system resolver (`getaddrinfo`); a program with its own DNS client or DNS-over-HTTPS bypasses it, which the freeze and the kernel block still cover.
+- **The DNS shield blocks the protected domains for every app** (a browser cannot open `claude.ai` or `grok.com` while the VPN is down). Cached answers may still be served, but no query leaves the Mac, and the frozen apps make no connections. It works for programs that use the system resolver (`getaddrinfo`); a program with its own DNS client or DNS-over-HTTPS bypasses it, which the freeze and the kernel block still cover.
 - **Apps with their own DNS** (DoH, hardcoded resolvers) bypass `/etc/resolver`: subdomains of allowed domains they look up are not learned and stay blocked in `full` mode.
 - **No protection before the daemon starts after boot**, and none while it is stopped.
 - **`full` mode:** blocks traffic that the VPN routes outside the tunnel (split-tunnel exclusions) and captive portals; DNS (port 53) is allowed to any server, so lookups of other domains go to the local resolver while the VPN is down.
